@@ -42,6 +42,12 @@
     <option value="6">Rectum</option>
   </select>
 
+  <label for="lesioninileocecalvalve">Lesion in Ileocecal Valve:</label>
+  <select id="lesioninileocecalvalve">
+    <option value="0">No</option>
+    <option value="1">Yes</option>
+  </select>
+
   <label for="elevatedborderswithcentraldepres">Elevated Borders with Central Depression:</label>
   <select id="elevatedborderswithcentraldepres">
     <option value="0">No</option>
@@ -69,6 +75,7 @@
   </select>
 
   <button onclick="calculateProbability()">Calculate</button>
+  <p style="max-width:700px;"><strong>For research use only.</strong> This exploratory model has not been externally validated and should not guide clinical decisions. Hematochezia, IDA, IBD, sigmoid, rectum, and unknown morphology have no separate coefficient in the final model and are calculated as the reference category.</p>
   <div id="output"></div>
 
   <div id="chart-container">
@@ -76,29 +83,36 @@
   </div>
 
   <script>
+    // Final logistic regression model (Supplementary Results, final prediction formula)
+    function readInputs() {
+      const v = id => parseInt(document.getElementById(id).value);
+      return { indication: v("colonoscopy_indication"), location: v("lesionlocationall"),
+               icv: v("lesioninileocecalvalve"), elevated: v("elevatedborderswithcentraldepres"),
+               fibrosis: v("lesionfibrosisorscarring"), pedunculated: v("pedunculatedorsemipedunculatedmo"),
+               morph: v("suspectedmorphology") };
+    }
+    function computeLogit(x, d) {
+      let logit = -0.045359;
+      logit += (d.indication === 2 ? 1.182508 : 0);
+      logit += (d.indication === 4 ? 0.4020261 : 0);
+      logit += (d.indication === 8 ? 0.304348 : 0);
+      logit += (d.location === 2 ? 2.45008 : 0);
+      logit += (d.location === 3 ? 2.031535 : 0);
+      logit += (d.location === 4 ? 1.567262 : 0);
+      logit += -1.3694 * d.icv;
+      logit += -2.099315 * d.elevated;
+      logit += -0.8358958 * d.fibrosis;
+      logit += -0.9752882 * d.pedunculated;
+      logit += (d.morph === 2 ? 0.1773799 : 0);
+      logit += (d.morph === 3 ? 0.777 : 0);
+      logit += -0.0694509 * x;
+      return logit;
+    }
+
     function calculateProbability() {
       const x = parseFloat(document.getElementById("lesionsizemm").value);
-      const indication = parseInt(document.getElementById("colonoscopy_indication").value);
-      const location = parseInt(document.getElementById("lesionlocationall").value);
-      const elevated = parseInt(document.getElementById("elevatedborderswithcentraldepres").value);
-      const fibrosis = parseInt(document.getElementById("lesionfibrosisorscarring").value);
-      const pedunculated = parseInt(document.getElementById("pedunculatedorsemipedunculatedmo").value);
-      const morph = parseInt(document.getElementById("suspectedmorphology").value);
-
-      let logit = 0;
-      logit += (indication === 2 ? 1.182508 : 0);
-      logit += (indication === 4 ? 0.4020261 : 0);
-      logit += (indication === 8 ? 0.304348 : 0);
-      logit += (location === 2 ? 2.45008 : 0);
-      logit += (location === 3 ? 2.031535 : 0);
-      logit += (location === 4 ? 1.567262 : 0);
-      logit += -2.099315 * elevated;
-      logit += -0.8358958 * fibrosis;
-      logit += -0.9752882 * pedunculated;
-      logit += (morph === 2 ? 0.1773799 : 0);
-      logit += (morph === 3 ? 0.777 : 0);
-      logit += -0.0694509 * x;
-      logit += -0.045359;
+      if (!(x > 0)) { document.getElementById("output").textContent = "Please enter a lesion size greater than 0 mm."; return; }
+      const logit = computeLogit(x, readInputs());
 
       const probability = 1 / (1 + Math.exp(-logit));
       document.getElementById("output").innerHTML = `Predicted Probability of Tattoo Being Helpful: <strong>${(probability * 100).toFixed(1)}%</strong>`;
@@ -106,29 +120,10 @@
     }
 
     function updateChart() {
-      const indication = parseInt(document.getElementById("colonoscopy_indication").value);
-      const location = parseInt(document.getElementById("lesionlocationall").value);
-      const elevated = parseInt(document.getElementById("elevatedborderswithcentraldepres").value);
-      const fibrosis = parseInt(document.getElementById("lesionfibrosisorscarring").value);
-      const pedunculated = parseInt(document.getElementById("pedunculatedorsemipedunculatedmo").value);
-      const morph = parseInt(document.getElementById("suspectedmorphology").value);
-
+      const d = readInputs();
       const labels = [], values = [];
       for (let x = 1; x <= 80; x++) {
-        let logit = 0;
-        logit += (indication === 2 ? 1.182508 : 0);
-        logit += (indication === 4 ? 0.4020261 : 0);
-        logit += (indication === 8 ? 0.304348 : 0);
-        logit += (location === 2 ? 2.45008 : 0);
-        logit += (location === 3 ? 2.031535 : 0);
-        logit += (location === 4 ? 1.567262 : 0);
-        logit += -2.099315 * elevated;
-        logit += -0.8358958 * fibrosis;
-        logit += -0.9752882 * pedunculated;
-        logit += (morph === 2 ? 0.1773799 : 0);
-        logit += (morph === 3 ? 0.777 : 0);
-        logit += -0.0694509 * x;
-        logit += -0.045359;
+        const logit = computeLogit(x, d);
         labels.push(x);
         values.push(1 / (1 + Math.exp(-logit)));
       }
